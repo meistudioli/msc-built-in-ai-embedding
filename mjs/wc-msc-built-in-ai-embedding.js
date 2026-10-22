@@ -1,10 +1,10 @@
-import { _wcl } from 'https://unpkg.com/msc-built-in-ai-prompt/mjs/common-lib.js';
-import { _wccss } from 'https://unpkg.com/msc-built-in-ai-prompt/mjs/common-css.js';
+import { _wcl } from './common-lib.js';
+import { _wccss } from './common-css.js';
 
 const defaults = {};
 const booleanAttrs = []; // booleanAttrs default should be false
 const objectAttrs = [];
-const custumEvents = {
+const customEvents = {
   ready: 'msc-built-in-ai-embedding-ready',
   progress: 'msc-built-in-ai-embedding-download-progress',
 };
@@ -96,7 +96,7 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
     // init
     await this.#statusCheck();
     if (this.status === 'available') {
-      this.#fireEvent(custumEvents.ready);
+      this.#fireEvent(customEvents.ready);
     }
   }
 
@@ -109,9 +109,9 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
   }
 
   static get supportedEvents() {
-    return Object.keys(custumEvents).map(
+    return Object.keys(customEvents).map(
       (key) => {
-        return custumEvents[key];
+        return customEvents[key];
       }
     );
   }
@@ -166,11 +166,11 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
     if (this.status === 'available' || progress === 100) {
       this.toggleAttribute('data-progress', false);
       await this.#statusCheck();
-      this.#fireEvent(custumEvents.ready);
+      this.#fireEvent(customEvents.ready);
     } else {
       this.dataset.status = 'downloading';
       this.dataset.progress = progress;
-      this.#fireEvent(custumEvents.progress, { progress });
+      this.#fireEvent(customEvents.progress, { progress });
     }
   }
 
@@ -197,7 +197,6 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
 
     this.destroy();
 
-    // temp remove downloadprogress event
     const embedder = await window.SemanticEmbedder.create({
       monitor: (m) => {
         m.addEventListener('downloadprogress', (evt) => {
