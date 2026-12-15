@@ -9,6 +9,13 @@ const customEvents = {
   progress: 'msc-built-in-ai-embedding-download-progress',
 };
 const supported = !!window.SemanticEmbedder;
+const supportedParams = supported
+  ? await window.SemanticEmbedder?.params?.()
+  : {}
+const embeddingSpace = (
+  supportedParams?.supportedSpaces?.find(({ shutdownDate }) => shutdownDate == null) ??
+  supportedParams?.supportedSpaces?.[0]
+)?.embeddingSpace;
 
 const template = document.createElement('template');
 template.innerHTML = `
@@ -42,6 +49,7 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
   #data;
   #nodes;
   #config;
+  #resolveReady;
 
   constructor(config) {
     super();
@@ -69,10 +77,21 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
 
     // evts
     this._onClick = this._onClick.bind(this);
+
+    this.ready = new Promise((resolve) => {
+      this.#resolveReady = resolve;
+    });
   }
 
   async connectedCallback() {
-   const { config, error } = await _wcl.getWCConfig(this);
+    this.#data.controller.abort?.();
+    this.#data.controller = new AbortController();
+    const { signal } = this.#data.controller;
+    const { config, error } = await _wcl.getWCConfig(this);
+
+    if (signal.aborted) {
+      return;
+    }
 
     if (error) {
       console.warn(`${_wcl.classToTagName(this.constructor.name)}: ${error}`);
@@ -89,12 +108,17 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
     Object.keys(defaults).forEach((key) => this.#upgradeProperty(key));
 
     // evts
-    this.#data.controller = new AbortController();
-    const signal = this.#data.controller.signal;
     this.#nodes.slot.addEventListener('click', this._onClick, { signal });
   
     // init
     await this.#statusCheck();
+
+    if (signal.aborted) {
+      return;
+    }
+
+    this.#resolveReady?.(this.status);
+
     if (this.status === 'available') {
       this.#fireEvent(customEvents.ready);
     }
@@ -102,6 +126,7 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
 
   disconnectedCallback() {
     this.#data.controller.abort?.();
+    this.destroy();
   }
 
   static get observedAttributes() {
@@ -138,11 +163,11 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
   }
 
   async #statusCheck() {
-    this.#config.status = !supported
+    const status = !supported
       ? 'unsupported'
-      : await window.SemanticEmbedder.availability();
+      : await window.SemanticEmbedder.availability({ embeddingSpace });
 
-    this.dataset.status = this.#config.status;
+    this.#setStatus(status);
   }
 
   get status() {
@@ -159,16 +184,25 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
     ));
   }
 
+  #setStatus(status) {
+    this.#config.status = status;
+    this.dataset.status = status;
+  }
+
   async #progress(evt) {
     const { loaded, total = 1 } = evt;
     const progress = Math.floor((loaded / total) * 100);
 
-    if (this.status === 'available' || progress === 100) {
+    if (progress === 100) {
+      if (this.status === 'available') {
+        return;
+      }
+
       this.toggleAttribute('data-progress', false);
       await this.#statusCheck();
       this.#fireEvent(customEvents.ready);
     } else {
-      this.dataset.status = 'downloading';
+      this.#setStatus('downloading');
       this.dataset.progress = progress;
       this.#fireEvent(customEvents.progress, { progress });
     }
@@ -188,24 +222,33 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
 
   destroy() {
     this.#data.embedder?.destroy?.();
+    this.#data.model = null;
   }
 
-  async create() {
+  async create(option = {}) {
     if (['unavailable', 'unsupported'].includes(this.status)) {
       throw new Error(`The current browser does not support the Built-in AI Semantic Embedder API.`);
     }
 
     this.destroy();
 
-    const embedder = await window.SemanticEmbedder.create({
-      monitor: (m) => {
-        m.addEventListener('downloadprogress', (evt) => {
-          this.#progress(evt);
-        });
-      },
-    });
+    try {
+      const embedder = await window.SemanticEmbedder.create({
+        embeddingSpace,
+        ...option,
+        monitor: (m) => {
+          m.addEventListener('downloadprogress', (evt) => {
+            this.#progress(evt);
+          });
+        },
+      });
 
-    this.#data.embedder = embedder;
+      this.#data.embedder = embedder;
+    } catch (err) {
+      this.toggleAttribute('data-progress', false);
+      await this.#statusCheck();
+      throw err;
+    }
   }
 
   async embed(data, option = {}) {
