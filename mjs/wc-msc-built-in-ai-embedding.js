@@ -30,7 +30,7 @@ ${_wccss}
   display: var(--display);
 }
 
-:host(:not([data-status=unsupported],[data-status=available],[data-status=unavailable])) {
+:host([data-status]:not([data-status=unsupported],[data-status=available],[data-status=unavailable])) {
   --display: block;
 }
 
