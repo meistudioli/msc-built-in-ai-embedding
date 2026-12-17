@@ -222,7 +222,7 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
 
   destroy() {
     this.#data.embedder?.destroy?.();
-    this.#data.model = null;
+    this.#data.embedder = null;
   }
 
   async create(option = {}) {
