@@ -1,5 +1,5 @@
-import { _wcl } from './common-lib.js';
-import { _wccss } from './common-css.js';
+import { _wcl } from 'https://unpkg.com/msc-built-in-ai-prompt/mjs/common-lib.js';
+import { _wccss } from 'https://unpkg.com/msc-built-in-ai-prompt/mjs/common-css.js';
 
 const defaults = {};
 const booleanAttrs = []; // booleanAttrs default should be false
@@ -95,6 +95,7 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
 
     if (error) {
       console.warn(`${_wcl.classToTagName(this.constructor.name)}: ${error}`);
+      this.#resolveReady?.(undefined);
       this.remove();
       return;
     } else {
@@ -125,6 +126,7 @@ export class MscBuiltInAiEmbedding extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#resolveReady?.(undefined);
     this.#data.controller.abort?.();
     this.destroy();
   }
